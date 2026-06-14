@@ -16,13 +16,8 @@ class SFXPreviewer:
         style = ttk.Style()
         style.theme_use('clam')
         
-        style.configure("Treeview", 
-                        background="#252526", 
-                        fieldbackground="#252526", 
-                        foreground="#d4d4d4", 
-                        borderwidth=0)
+        style.configure("Treeview", background="#252526", fieldbackground="#252526", foreground="#d4d4d4", borderwidth=0)
         style.map("Treeview", background=[('selected', '#094771')])
-        
         style.configure("TFrame", background=self.bg_color)
         style.configure("TButton", background="#3d3d3d", foreground="#d4d4d4")
         
@@ -32,6 +27,7 @@ class SFXPreviewer:
         self.pasta_selecionada_atual = ""
         self.formatos_suportados = (".wav", ".mp3", ".ogg")
         self.todos_os_audios_do_sistema = {}
+        self.lista_arquivos_filtrada = []
         
         self.painel_principal = ttk.PanedWindow(root, orient=tk.HORIZONTAL)
         self.painel_principal.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
@@ -39,7 +35,6 @@ class SFXPreviewer:
         self.frame_esquerdo = ttk.Frame(self.painel_principal)
         self.painel_principal.add(self.frame_esquerdo, weight=1)
         ttk.Button(self.frame_esquerdo, text="Adicionar Pasta", command=self.adicionar_pasta).pack(fill=tk.X)
-        
         self.tree_pastas = ttk.Treeview(self.frame_esquerdo, show="tree")
         self.tree_pastas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.tree_pastas.bind("<<TreeviewSelect>>", self.ao_selecionar_pasta)
@@ -47,29 +42,35 @@ class SFXPreviewer:
         self.frame_direito = ttk.Frame(self.painel_principal)
         self.painel_principal.add(self.frame_direito, weight=2)
         
-        self.lista_audios = tk.Listbox(self.frame_direito, font=("Segoe UI", 11), 
-                                       bg="#252526", fg="#d4d4d4", selectbackground="#094771", 
-                                       relief=tk.FLAT, borderwidth=0)
+        # Barra de Busca
+        self.busca_var = tk.StringVar()
+        self.campo_busca = tk.Entry(self.frame_direito, textvariable=self.busca_var, bg="#3c3c3c", fg="#d4d4d4", insertbackground="white", relief=tk.FLAT)
+        self.campo_busca.pack(fill=tk.X, padx=5, pady=5)
+        self.busca_var.trace("w", self.filtrar_lista)
+        
+        self.lista_audios = tk.Listbox(self.frame_direito, font=("Segoe UI", 11), bg="#252526", fg="#d4d4d4", selectbackground="#094771", relief=tk.FLAT, borderwidth=0)
         self.lista_audios.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
         
         self.barra_progresso = ttk.Progressbar(self.frame_direito, orient=tk.HORIZONTAL, mode='determinate')
         self.barra_progresso.pack(fill=tk.X, padx=5, pady=(0, 5))
         
         self.lista_audios.bind("<<ListboxSelect>>", self.reproduzir_preview)
-        self.lista_audios.bind("<Return>", self.revelar_no_explorer)
         self.lista_audios.bind("<Double-1>", self.revelar_no_explorer)
-        self.lista_audios.bind("<Left>", lambda e: self.tree_pastas.focus_set())
-        self.tree_pastas.bind("<Right>", lambda e: self.lista_audios.focus_set())
         
         self.atualizar_progresso()
+
+    def filtrar_lista(self, *args):
+        termo = self.busca_var.get().lower()
+        self.lista_audios.delete(0, tk.END)
+        for item in self.lista_arquivos_filtrada:
+            if termo in item.lower():
+                self.lista_audios.insert(tk.END, item)
 
     def atualizar_progresso(self):
         if pygame.mixer.music.get_busy():
             self.barra_progresso.step(1)
-            if self.barra_progresso['value'] >= 100:
-                self.barra_progresso['value'] = 0
-        else:
-            self.barra_progresso['value'] = 0
+            if self.barra_progresso['value'] >= 100: self.barra_progresso['value'] = 0
+        else: self.barra_progresso['value'] = 0
         self.root.after(100, self.atualizar_progresso)
 
     def adicionar_pasta(self):
@@ -94,9 +95,8 @@ class SFXPreviewer:
         sel = self.tree_pastas.selection()
         if not sel: return
         self.pasta_selecionada_atual = self.tree_pastas.item(sel[0], "values")[0]
-        self.lista_audios.delete(0, tk.END)
-        for item in sorted(os.listdir(self.pasta_selecionada_atual)):
-            if item.lower().endswith(self.formatos_suportados): self.lista_audios.insert(tk.END, item)
+        self.lista_arquivos_filtrada = [item for item in sorted(os.listdir(self.pasta_selecionada_atual)) if item.lower().endswith(self.formatos_suportados)]
+        self.filtrar_lista()
 
     def reproduzir_preview(self, e=None):
         sel = self.lista_audios.curselection()
